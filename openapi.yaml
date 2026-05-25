@@ -1,0 +1,165 @@
+openapi: 3.0.0
+info:
+  title: pkge.net API
+  version: "1.1.0"
+  description: Reversed engineered API for pkge.net package tracking, authentication, and management. Note that tracking payload responses are AES-CBC encrypted.
+servers:
+  - url: https://api.pkge.net/v1
+    description: API Server
+  - url: https://pkge.net
+    description: Web Server (for Auth and Management)
+paths:
+  /packages/update:
+    post:
+      summary: Request a background update for a tracking number
+      servers:
+        - url: https://api.pkge.net/v1
+      parameters:
+        - name: trackNumber
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Update started successfully
+        '400':
+          description: Rate limited (Next check is possible later)
+      security:
+        - widgetKey: []
+        
+  /packages/status/{trackNumber}/{hash}:
+    get:
+      summary: Get the latest tracking status (payload is AES encrypted)
+      servers:
+        - url: https://api.pkge.net/v1
+      parameters:
+        - name: trackNumber
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: hash
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  payload:
+                    type: string
+      security:
+        - widgetKey: []
+
+  /users/sign-in:
+    post:
+      summary: Authenticate a user
+      servers:
+        - url: https://pkge.net
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - _csrf
+                - login
+                - password
+              properties:
+                _csrf:
+                  type: string
+                  description: CSRF token extracted from the login page meta tag
+                login:
+                  type: string
+                  description: User email
+                password:
+                  type: string
+                  description: User password
+      responses:
+        '302':
+          description: Redirects to home page on success, sets PHPSESSID cookie
+          
+  /users/logout:
+    post:
+      summary: Log out the current user
+      servers:
+        - url: https://pkge.net
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - _csrf
+              properties:
+                _csrf:
+                  type: string
+                  description: Active CSRF token
+      responses:
+        '302':
+          description: Redirects to home page, destroys session
+      security:
+        - sessionCookie: []
+
+  /cabinet/parcels:
+    get:
+      summary: Retrieve the list of tracked packages (returns HTML)
+      servers:
+        - url: https://pkge.net
+      responses:
+        '200':
+          description: HTML page containing the user's packages
+      security:
+        - sessionCookie: []
+        
+  /cabinet/parcels/delete:
+    post:
+      summary: Delete a tracked package from the user's account
+      servers:
+        - url: https://pkge.net
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Internal parcel ID extracted from /cabinet/parcels HTML
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - _csrf
+              properties:
+                _csrf:
+                  type: string
+      responses:
+        '200':
+          description: Parcel deleted successfully
+      security:
+        - sessionCookie: []
+
+components:
+  securitySchemes:
+    widgetKey:
+      type: apiKey
+      in: header
+      name: X-Api-Widget-Key
+      description: The static widget key used by pkge.net front-end.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: PHPSESSID
+      description: PHP Session cookie for authenticated actions.
